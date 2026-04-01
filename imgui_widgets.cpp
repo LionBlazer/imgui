@@ -3974,7 +3974,7 @@ static void    STB_TEXTEDIT_LAYOUTROW(StbTexteditRow* r, ImGuiInputTextState* ob
 {
     const char* text = obj->TextSrc;
     const char* text_remaining = NULL;
-    const ImVec2 size = InputTextCalcTextSize(obj->Ctx, text + line_start_idx, text + obj->TextLen, text + obj->TextLen, &text_remaining, NULL, ImDrawTextFlags_StopOnNewLine | ImDrawTextFlags_WrapKeepBlanks);
+    const ImVec2 size = InputTextCalcTextSize(obj->Ctx, text + line_start_idx, text + obj->TextLen, text + obj->TextLen, &text_remaining, NULL, ImDrawTextFlags_StopOnNewLine);
     r->x0 = 0.0f;
     r->x1 = size.x;
     r->baseline_y_delta = size.y;
@@ -4091,14 +4091,14 @@ static int STB_TEXTEDIT_MOVELINESTART_IMPL(ImGuiInputTextState* obj, ImStb::STB_
         const char* text_end = obj->TextSrc + obj->TextLen; // End of line would be enough
         while (p >= p_bol)
         {
-            const char* p_eol = ImFontCalcWordWrapPositionEx(g.Font, g.FontSize, p, text_end, obj->WrapWidth, ImDrawTextFlags_WrapKeepBlanks);
+            const char* p_eol = ImFontCalcWordWrapPositionEx(g.Font, g.FontSize, p, text_end, obj->WrapWidth, ImDrawTextFlags_None);
             if (p == p_cursor) // If we are already on a visible beginning-of-line, return real beginning-of-line (would be same as regular handler below)
                 return (int)(p_bol - obj->TextSrc);
             if (p_eol == p_cursor && obj->TextA[cursor] != '\n' && obj->LastMoveDirectionLR == ImGuiDir_Left)
                 return (int)(p_bol - obj->TextSrc);
             if (p_eol >= p_cursor)
                 return (int)(p - obj->TextSrc);
-            p = (*p_eol == '\n') ? p_eol + 1 : p_eol;
+            p = ImTextCalcWordWrapNextLineStart(p_eol, text_end, ImDrawTextFlags_None);
         }
     }
 
@@ -4127,13 +4127,13 @@ static int STB_TEXTEDIT_MOVELINEEND_IMPL(ImGuiInputTextState* obj, ImStb::STB_Te
         const char* text_end = obj->TextSrc + obj->TextLen; // End of line would be enough
         while (p < text_end)
         {
-            const char* p_eol = ImFontCalcWordWrapPositionEx(g.Font, g.FontSize, p, text_end, obj->WrapWidth, ImDrawTextFlags_WrapKeepBlanks);
+            const char* p_eol = ImFontCalcWordWrapPositionEx(g.Font, g.FontSize, p, text_end, obj->WrapWidth, ImDrawTextFlags_None);
             cursor = (int)(p_eol - obj->TextSrc);
             if (p_eol == p_cursor && obj->LastMoveDirectionLR != ImGuiDir_Left) // If we are already on a visible end-of-line, switch to regular handle
                 break;
             if (p_eol > p_cursor)
                 return cursor;
-            p = (*p_eol == '\n') ? p_eol + 1 : p_eol;
+            p = ImTextCalcWordWrapNextLineStart(p_eol, text_end, ImDrawTextFlags_None);
         }
     }
     // Regular handler, same as stb_textedit_move_line_end()
@@ -4567,11 +4567,13 @@ static int InputTextLineIndexBuild(ImGuiInputTextFlags flags, ImGuiTextIndex* li
     const char* s;
     if (flags & ImGuiInputTextFlags_WordWrap)
     {
-        for (s = buf; s < buf_end; s = (*s == '\n') ? s + 1 : s)
+        for (s = buf; s < buf_end; )
         {
             if (size++ <= max_output_buffer_size)
                 line_index->Offsets.push_back((int)(s - buf));
-            s = ImFontCalcWordWrapPositionEx(g.Font, g.FontSize, s, buf_end, wrap_width, ImDrawTextFlags_WrapKeepBlanks);
+            const char* wrap_eol = ImFontCalcWordWrapPositionEx(g.Font, g.FontSize, s, buf_end, wrap_width, ImDrawTextFlags_None);
+            const char* next_line_start = ImTextCalcWordWrapNextLineStart(wrap_eol, buf_end, ImDrawTextFlags_None);
+            s = next_line_start > s ? next_line_start : wrap_eol;
         }
     }
     else if (buf_end != NULL)
@@ -4624,7 +4626,7 @@ static ImVec2 InputTextLineIndexGetPosOffset(ImGuiContext& g, ImGuiInputTextStat
     const int line_no = (it == it_begin) ? 0 : line_index->Offsets.index_from_ptr(it);
     const char* line_start = line_index->get_line_begin(buf, line_no);
     ImVec2 offset;
-    offset.x = InputTextCalcTextSize(&g, line_start, cursor_ptr, buf_end, NULL, NULL, ImDrawTextFlags_WrapKeepBlanks).x;
+    offset.x = InputTextCalcTextSize(&g, line_start, cursor_ptr, buf_end, NULL, NULL, ImDrawTextFlags_None).x;
     offset.y = (line_no + 1) * g.FontSize;
     return offset;
 }
@@ -5554,7 +5556,7 @@ bool ImGui::InputTextEx(const char* label, const char* hint, char* buf, int buf_
             text_col, clip_rect.AsVec4(),
             line_index->get_line_begin(buf_display, line_visible_n0),
             line_index->get_line_end(buf_display, line_visible_n1 - 1),
-            wrap_width, ImDrawTextFlags_WrapKeepBlanks | ImDrawTextFlags_CpuFineClip);
+            wrap_width, ImDrawTextFlags_CpuFineClip);
 
     // Render blinking cursor
     if (render_cursor)
